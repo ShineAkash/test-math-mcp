@@ -8,3 +8,10 @@ wheels/
 
 # Virtual environments
 .venv
+.venv-workers
+
+# Cloudflare
+.dev.vars
+.env
+.wrangler/
+python_modules/

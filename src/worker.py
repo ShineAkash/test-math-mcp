@@ -5,12 +5,14 @@ Every request must send: Authorization: Bearer <MCP_AUTH_TOKEN>
 
 import hmac
 
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.server.transport_security import TransportSecuritySettings
 from workers import asgi
 
 from math_server import mcp
 
-# Stateless: Workers does not guarantee that two requests reach the same instance.
-mcp_app = mcp.http_app(path="/mcp", stateless_http=True, json_response=True)
+# Host checks are meant for servers on localhost; the bearer token protects this one.
+SECURITY = TransportSecuritySettings(enable_dns_rebinding_protection=False)
 
 
 async def reply(send, status, message, extra_headers=()):
@@ -21,7 +23,11 @@ async def reply(send, status, message, extra_headers=()):
 
 async def app(scope, receive, send):
     if scope["type"] == "lifespan":
-        return await mcp_app(scope, receive, send)
+        while True:
+            event = (await receive())["type"]
+            await send({"type": event + ".complete"})
+            if event == "lifespan.shutdown":
+                return
     if scope["type"] != "http":
         return
 
@@ -34,7 +40,15 @@ async def app(scope, receive, send):
     if scheme.lower() != b"bearer" or not hmac.compare_digest(supplied, str(token).encode()):
         return await reply(send, 401, b"Unauthorized", [(b"www-authenticate", b"Bearer")])
 
-    await mcp_app(scope, receive, send)
+    if scope["path"] != "/mcp":
+        return await reply(send, 404, b"Not found")
+
+    # A session manager can only be run once, so each request gets its own.
+    manager = StreamableHTTPSessionManager(
+        app=mcp._mcp_server, json_response=True, stateless=True, security_settings=SECURITY
+    )
+    async with manager.run():
+        await manager.handle_request(scope, receive, send)
 
 
 Default = asgi.entrypoint(app)

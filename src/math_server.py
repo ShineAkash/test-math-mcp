@@ -1,12 +1,12 @@
 """
-Math MCP Server — built with FastMCP 3
+Math MCP Server — built with the official MCP Python SDK
 Run with: uv run main.py
 """
 
 import math
 import statistics as stats_module
 import json
-from fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP(
     name="math-mcp",
